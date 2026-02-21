@@ -1,303 +1,226 @@
-<img src="https://r2cdn.perplexity.ai/pplx-full-logo-primary-dark%402x.png" style="height:64px;margin-right:32px"/>
+# Design Document — Leads Service
 
-## Design (Postgres + local disk + API key)
+## Overview
 
-This service is a FastAPI application that supports (1) a public lead submission form with resume upload and (2) an internal, API-key-guarded set of endpoints to list leads, view details, download resumes, and update lead state. It persists lead data in Postgres and stores uploaded resumes on local disk, while triggering prospect + attorney notification emails asynchronously using FastAPI background tasks. FastAPI’s `BackgroundTasks` is designed to run tasks after returning a response, keeping the submission endpoint fast.[^1]
+This service is a FastAPI application that supports:
 
-### Key stack choices
+1. **Public lead submission** — a publicly available form for prospects to submit their contact info and resume.
+2. **Internal lead management** — an API-key-guarded set of endpoints for attorneys to list leads, view details, download resumes, and update lead state.
 
-- **API framework:** FastAPI (async-friendly, OpenAPI generated automatically, dependency injection for auth).
-- **DB:** Postgres (single source of truth for lead state + metadata).
-- **File storage:** local disk path (e.g., `/var/lib/leads/resumes`), storing only metadata + file path in Postgres.
-- **Internal auth:** static API key via header (e.g., `X-API-Key`) using `fastapi.security.APIKeyHeader`, which extracts the key from a named header and integrates it into OpenAPI documentation.[^2]
-- **Public upload:** `multipart/form-data` using FastAPI `UploadFile` for the resume, which is the documented pattern for file uploads in FastAPI.[^3]
-- **Email sending:** best-effort on submit, scheduled via background tasks so we don’t block the HTTP response.[^4]
+Lead data is persisted in **Postgres**. Uploaded resumes are stored on **local disk** with metadata in the database. Notification emails to both the prospect and the attorney are sent asynchronously using **FastAPI BackgroundTasks** so the submission endpoint returns immediately without blocking on SMTP.
 
+## Stack Choices & Rationale
 
-## Architecture \& flows
+| Component | Choice | Why |
+|-----------|--------|-----|
+| **API framework** | FastAPI | Async-friendly, auto-generated OpenAPI docs, built-in dependency injection for auth. |
+| **Database** | PostgreSQL via SQLAlchemy 2.0 (async) | Reliable relational store; SQLAlchemy provides ORM + migration support via Alembic. |
+| **File storage** | Local disk | Simplest option for a take-home; resumes are saved under a configurable directory. In production this would be swapped for S3/GCS via a storage abstraction. |
+| **Migrations** | Alembic | Industry-standard migration tool for SQLAlchemy; auto-generates diffs from model changes. |
+| **Auth (internal)** | Static API key via `X-API-Key` header | Simple, sufficient for the requirement. Uses FastAPI's `APIKeyHeader` security dependency so the key appears in OpenAPI docs. |
+| **File upload** | `multipart/form-data` via FastAPI `UploadFile` | Standard approach for file uploads; requires `python-multipart`. |
+| **Email** | `aiosmtplib` via BackgroundTasks | Non-blocking SMTP send after returning the HTTP response. MailHog used locally as an SMTP sink. |
+| **Testing** | pytest + httpx (`AsyncClient`) | FastAPI's recommended testing approach; tests run against the app in-process without needing a real server. Uses an in-memory SQLite database for speed and isolation. |
 
-### Public submission flow
+## Architecture & Flows
 
-1. Prospect submits `POST /public/leads` as `multipart/form-data` with text fields + `resume` file. FastAPI expects `python-multipart` installed to receive form data and files.[^5]
-2. API validates inputs, writes the resume to disk, and inserts a `leads` row in Postgres with `state=PENDING`.
-3. API returns `201 Created` immediately, then schedules two background email tasks (prospect confirmation + attorney notification) using `BackgroundTasks.add_task(...)`.[^1]
+### Public Submission Flow
 
-### Internal review flow
+```
+Prospect                        API                          Postgres       Disk        SMTP
+   |                             |                              |             |           |
+   |-- POST /public/leads ------>|                              |             |           |
+   |   (multipart/form-data)     |-- validate inputs            |             |           |
+   |                             |-- save resume to disk -------|------------>|           |
+   |                             |-- INSERT lead (PENDING) ---->|             |           |
+   |<---- 201 Created ----------|                              |             |           |
+   |                             |-- background: send emails ---|-------------|---------->|
+```
 
-1. Attorney UI (not built) calls internal endpoints with `X-API-Key`. `APIKeyHeader` extracts the value from that header as a dependency input.[^2]
-2. Attorneys list/filter leads, view details, download resume, and mark a lead as `REACHED_OUT`.
+1. Prospect submits `POST /public/leads` with `first_name`, `last_name`, `email`, and `resume` file.
+2. API validates inputs (email format, file type/size), saves the resume to disk, and inserts a `leads` row with `state=PENDING`.
+3. Returns `201 Created` immediately.
+4. Background tasks send confirmation email to the prospect and notification email to the attorney.
 
-## Data model (Postgres)
+### Internal Review Flow
 
-Single table `leads` (plus optional `internal_api_keys` table if you don’t want a single env var key).
+1. Attorney calls internal endpoints with `X-API-Key` header.
+2. Endpoints support: list/filter leads, view lead details, download resume file, and mark lead as `REACHED_OUT`.
+
+## Data Model
 
 ### Table: `leads`
 
-- `id` UUID PK
-- `first_name` TEXT NOT NULL
-- `last_name` TEXT NOT NULL
-- `email` TEXT NOT NULL (index)
-- `resume_path` TEXT NOT NULL (absolute or storage-root-relative path)
-- `resume_filename` TEXT NOT NULL
-- `resume_content_type` TEXT NULL
-- `resume_size_bytes` BIGINT NULL
-- `state` TEXT NOT NULL CHECK IN (`PENDING`, `REACHED_OUT`) DEFAULT `PENDING`
-- `created_at` TIMESTAMPTZ NOT NULL DEFAULT now()
-- `updated_at` TIMESTAMPTZ NOT NULL DEFAULT now()
-- `reached_out_at` TIMESTAMPTZ NULL
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `id` | `UUID` | PK, server-generated |
+| `first_name` | `VARCHAR(100)` | NOT NULL |
+| `last_name` | `VARCHAR(100)` | NOT NULL |
+| `email` | `VARCHAR(320)` | NOT NULL, indexed |
+| `resume_path` | `TEXT` | NOT NULL (storage-relative path) |
+| `resume_filename` | `VARCHAR(255)` | NOT NULL (original filename) |
+| `resume_content_type` | `VARCHAR(100)` | NULL |
+| `resume_size_bytes` | `BIGINT` | NULL |
+| `state` | `VARCHAR(20)` | NOT NULL, CHECK IN (`PENDING`, `REACHED_OUT`), DEFAULT `PENDING` |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `now()` |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `now()` |
+| `reached_out_at` | `TIMESTAMPTZ` | NULL |
 
+### State Machine
 
-### State machine
+```
+PENDING ──── (attorney marks) ────> REACHED_OUT
+```
 
-- Allowed: `PENDING -> REACHED_OUT`
-- Disallowed: `REACHED_OUT -> PENDING` (unless explicitly added later)
+- `PENDING -> REACHED_OUT` is the only allowed transition.
+- Attempting any other transition returns `409 Conflict`.
 
+## API Endpoints
 
-## API spec (concrete examples)
+### Auth Convention
 
-### Auth convention (internal only)
+All `/internal/*` endpoints require the `X-API-Key` header. Invalid or missing keys return `401 Unauthorized`.
 
-All `/internal/*` endpoints require: `X-API-Key: <key>`. The header name is implemented via `APIKeyHeader(name="X-API-Key")` so it appears in OpenAPI and is extracted automatically.[^2]
+---
 
-***
+### 1. Create Lead (public)
 
-### 1) Create lead (public)
+**`POST /public/leads`** — `multipart/form-data`
 
-**POST** `/public/leads`
-**Content-Type:** `multipart/form-data` (text fields + file upload)[^3]
-**Fields:** `first_name`, `last_name`, `email`, `resume` (file)
-
-**curl**
+Fields: `first_name`, `last_name`, `email`, `resume` (file).
 
 ```bash
 curl -X POST "http://localhost:8000/public/leads" \
-  -H "Accept: application/json" \
-  -F "first_name=Ada" \
-  -F "last_name=Lovelace" \
+  -F "first_name=Ada" -F "last_name=Lovelace" \
   -F "email=ada@example.com" \
-  -F "resume=@/path/to/resume.pdf;type=application/pdf"
+  -F "resume=@resume.pdf;type=application/pdf"
 ```
 
-**201 Response**
+| Status | Body |
+|--------|------|
+| `201` | `{ "id": "...", "state": "PENDING", "created_at": "..." }` |
+| `400` | `{ "detail": "Invalid email" }` |
+| `400` | `{ "detail": "Unsupported file type. Allowed: pdf, doc, docx" }` |
+| `400` | `{ "detail": "File too large. Max 10MB" }` |
 
-```json
-{
-  "id": "4b63f2b2-43d4-4c28-a8b3-9c80411c37e5",
-  "state": "PENDING",
-  "created_at": "2026-02-21T23:01:12.120Z"
-}
-```
+---
 
-**400 Examples**
+### 2. List Leads (internal)
 
-```json
-{ "detail": "Invalid email" }
-```
-
-```json
-{ "detail": "Unsupported resume file type" }
-```
-
-Notes:
-
-- Use `UploadFile` for `resume` to handle uploaded file metadata (`filename`, `content_type`) in the request handler.[^3]
-- Ensure `python-multipart` is installed or FastAPI can’t parse the form/file body.[^5]
-
-***
-
-### 2) List leads (internal)
-
-**GET** `/internal/leads?state=PENDING&limit=50&offset=0&q=ada`
-**Headers:** `X-API-Key: ...`
-
-**curl**
+**`GET /internal/leads?state=PENDING&limit=50&offset=0`**
 
 ```bash
-curl "http://localhost:8000/internal/leads?state=PENDING&limit=50&offset=0&q=ada" \
+curl "http://localhost:8000/internal/leads?state=PENDING" \
   -H "X-API-Key: supersecret"
 ```
 
-**200 Response**
+| Status | Body |
+|--------|------|
+| `200` | `{ "items": [...], "total": N, "limit": 50, "offset": 0 }` |
+| `401` | `{ "detail": "Invalid API key" }` |
 
-```json
-{
-  "items": [
-    {
-      "id": "4b63f2b2-43d4-4c28-a8b3-9c80411c37e5",
-      "first_name": "Ada",
-      "last_name": "Lovelace",
-      "email": "ada@example.com",
-      "state": "PENDING",
-      "created_at": "2026-02-21T23:01:12.120Z"
-    }
-  ],
-  "limit": 50,
-  "offset": 0,
-  "total": 1
-}
-```
+---
 
-**401 Response**
+### 3. Get Lead Details (internal)
 
-```json
-{ "detail": "Invalid API key" }
-```
+**`GET /internal/leads/{lead_id}`**
 
+| Status | Body |
+|--------|------|
+| `200` | Full lead object with resume metadata and `download_url` |
+| `404` | `{ "detail": "Lead not found" }` |
 
-***
+---
 
-### 3) Get lead details (internal)
+### 4. Update Lead State (internal)
 
-**GET** `/internal/leads/{lead_id}`
-**Headers:** `X-API-Key: ...`
-
-**curl**
-
-```bash
-curl "http://localhost:8000/internal/leads/4b63f2b2-43d4-4c28-a8b3-9c80411c37e5" \
-  -H "X-API-Key: supersecret"
-```
-
-**200 Response**
-
-```json
-{
-  "id": "4b63f2b2-43d4-4c28-a8b3-9c80411c37e5",
-  "first_name": "Ada",
-  "last_name": "Lovelace",
-  "email": "ada@example.com",
-  "state": "PENDING",
-  "created_at": "2026-02-21T23:01:12.120Z",
-  "updated_at": "2026-02-21T23:01:12.120Z",
-  "reached_out_at": null,
-  "resume": {
-    "filename": "resume.pdf",
-    "content_type": "application/pdf",
-    "size_bytes": 248193,
-    "download_url": "/internal/leads/4b63f2b2-43d4-4c28-a8b3-9c80411c37e5/resume"
-  }
-}
-```
-
-**404 Response**
-
-```json
-{ "detail": "Lead not found" }
-```
-
-
-***
-
-### 4) Mark reached out (internal)
-
-**PATCH** `/internal/leads/{lead_id}`
-**Headers:** `X-API-Key: ...`
-**Body:**
+**`PATCH /internal/leads/{lead_id}`** — `application/json`
 
 ```json
 { "state": "REACHED_OUT" }
 ```
 
-**curl**
+| Status | Body |
+|--------|------|
+| `200` | Updated lead with `state`, `reached_out_at`, `updated_at` |
+| `404` | `{ "detail": "Lead not found" }` |
+| `409` | `{ "detail": "Invalid state transition" }` |
 
-```bash
-curl -X PATCH "http://localhost:8000/internal/leads/4b63f2b2-43d4-4c28-a8b3-9c80411c37e5" \
-  -H "X-API-Key: supersecret" \
-  -H "Content-Type: application/json" \
-  -d '{ "state": "REACHED_OUT" }'
+---
+
+### 5. Download Resume (internal)
+
+**`GET /internal/leads/{lead_id}/resume`**
+
+Returns the file as a binary download using `FileResponse`.
+
+| Status | Body |
+|--------|------|
+| `200` | Binary file content |
+| `404` | `{ "detail": "Lead not found" }` |
+
+---
+
+### 6. Health Check
+
+**`GET /healthz`** — `200 { "status": "ok" }`
+
+## Project Structure
+
+```
+alma/
+├── app/
+│   ├── __init__.py
+│   ├── main.py              # FastAPI app factory, lifespan, router mounting
+│   ├── config.py             # Pydantic Settings for env-based configuration
+│   ├── database.py           # SQLAlchemy async engine + session factory
+│   ├── models/
+│   │   ├── __init__.py
+│   │   └── lead.py           # SQLAlchemy ORM model
+│   ├── schemas/
+│   │   ├── __init__.py
+│   │   └── lead.py           # Pydantic request/response schemas
+│   ├── routers/
+│   │   ├── __init__.py
+│   │   ├── public.py         # POST /public/leads
+│   │   └── internal.py       # GET/PATCH /internal/leads/*
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── lead.py           # Business logic (CRUD, state transitions)
+│   │   └── email.py          # Email composition + sending
+│   └── dependencies.py       # Shared dependencies (DB session, API key auth)
+├── alembic/                  # Database migrations
+│   ├── env.py
+│   └── versions/
+├── tests/
+│   ├── __init__.py
+│   ├── conftest.py           # Fixtures (test client, in-memory DB)
+│   ├── test_public.py
+│   └── test_internal.py
+├── alembic.ini
+├── docker-compose.yml
+├── Dockerfile
+├── requirements.txt
+├── .env.example
+├── .gitignore
+├── design.md
+└── runbook.md
 ```
 
-**200 Response**
+## Design Decisions
 
-```json
-{
-  "id": "4b63f2b2-43d4-4c28-a8b3-9c80411c37e5",
-  "state": "REACHED_OUT",
-  "reached_out_at": "2026-02-21T23:10:44.901Z",
-  "updated_at": "2026-02-21T23:10:44.901Z"
-}
-```
+### Why local disk instead of S3?
 
-**409 Response (invalid transition)**
+For a take-home exercise, local disk avoids external dependencies (AWS credentials, bucket setup). The resume storage is isolated behind a service function, making it straightforward to swap for an S3 client later.
 
-```json
-{ "detail": "Invalid state transition" }
-```
+### Why background tasks instead of a task queue?
 
+FastAPI's `BackgroundTasks` runs after the response is returned within the same process. For email sends (which are fast, best-effort operations), this is simpler than introducing Celery/Redis. In production, a proper task queue would be warranted for reliability and retry logic.
 
-***
+### Why API key instead of JWT/OAuth?
 
-### 5) Download resume (internal)
+The requirement says "guarded by auth" without specifying a user system. A static API key is the simplest auth mechanism that satisfies the requirement. It can be upgraded to JWT with user management if needed.
 
-**GET** `/internal/leads/{lead_id}/resume`
-**Headers:** `X-API-Key: ...`
-**Response:** file download (PDF/DOC/DOCX)
+### Why SQLAlchemy async?
 
-Implementation note: use `FileResponse` (or `StreamingResponse` for very large files) to send files from disk.[^6][^7]
-
-**curl**
-
-```bash
-curl -L "http://localhost:8000/internal/leads/4b63f2b2-43d4-4c28-a8b3-9c80411c37e5/resume" \
-  -H "X-API-Key: supersecret" \
-  -o resume.pdf
-```
-
-**404 Response**
-
-```json
-{ "detail": "Resume not found" }
-```
-
-
-***
-
-### Optional (recommended): Health check
-
-**GET** `/healthz` → `200 { "status": "ok" }`
-
-## Implementation notes (repo-ready)
-
-- **Email background tasks:** schedule sending after returning `201` so the user isn’t blocked by SMTP/provider latency; this matches FastAPI’s intended use of `BackgroundTasks` for post-response work.[^1]
-- **Uploads:** accept `resume` as `UploadFile` in a `multipart/form-data` endpoint; this is the standard FastAPI upload approach, and it requires `python-multipart` installed.[^5][^3]
-- **API key auth:** implement an internal dependency using `APIKeyHeader(name="X-API-Key")` to extract the header value and compare to the configured key(s).[^2]
-
-If you want, I can also produce a matching `docs/runbook.md` outline (docker-compose services, env vars, migration commands) so your repo reads like a complete take-home submission.
-<span style="display:none">[^10][^11][^12][^13][^14][^15][^16][^17][^8][^9]</span>
-
-<div align="center">⁂</div>
-
-[^1]: https://fastapi.tiangolo.com/reference/background/
-
-[^2]: https://fastapi.tiangolo.com/reference/security/
-
-[^3]: https://fastapi.tiangolo.com/tutorial/request-files/
-
-[^4]: https://fastapi.tiangolo.com/tutorial/background-tasks/
-
-[^5]: https://fastapi.tiangolo.com/tutorial/request-forms-and-files/
-
-[^6]: https://stackoverflow.com/questions/60716529/download-file-using-fastapi
-
-[^7]: https://oneuptime.com/blog/post/2026-02-03-fastapi-file-downloads/view
-
-[^8]: https://fastapi.tiangolo.com/tutorial/security/
-
-[^9]: https://github.com/tiangolo/fastapi/discussions/8676
-
-[^10]: https://stackoverflow.com/questions/77643838/customized-security-in-fastapi
-
-[^11]: https://joshdimella.com/blog/adding-api-key-auth-to-fast-api
-
-[^12]: https://github.com/tiangolo/fastapi/discussions/11526
-
-[^13]: https://oneuptime.com/blog/post/2026-02-02-fastapi-openapi-documentation/view
-
-[^14]: https://github.com/fastapi/fastapi/discussions/7964
-
-[^15]: https://machinelearningmastery.com/securing-fastapi-endpoints-for-mlops-an-authentication-guide/
-
-[^16]: https://www.speakeasy.com/openapi/frameworks/fastapi
-
-[^17]: https://davidmuraya.com/blog/fastapi-file-downloads/
-
+FastAPI is async-native. Using SQLAlchemy's async engine avoids blocking the event loop on database queries, keeping the application responsive under concurrent load.
