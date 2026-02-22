@@ -52,7 +52,9 @@ docker compose up --build
 
 Wait until all services are healthy, then verify:
 
-- **API:** http://localhost:8000/healthz
+- **Public form:** http://localhost:8000/
+- **Internal dashboard:** http://localhost:8000/dashboard
+- **Health check:** http://localhost:8000/healthz
 - **OpenAPI docs:** http://localhost:8000/docs
 - **MailHog UI:** http://localhost:8025
 
@@ -120,6 +122,30 @@ curl -X PATCH "http://localhost:8000/internal/leads/${LEAD_ID}" \
 ```
 
 Expected: `200 OK` with `state: "REACHED_OUT"` and a non-null `reached_out_at`.
+
+## Using the Web UI
+
+### Public Form (http://localhost:8000/)
+
+1. Open the page in your browser.
+2. Fill in first name, last name, and email.
+3. Upload a resume (PDF, DOC, or DOCX) via the drag-and-drop area or file picker.
+4. Click **Submit**. A success confirmation card will appear.
+5. Check MailHog (http://localhost:8025) to confirm both emails were sent.
+
+### Internal Dashboard (http://localhost:8000/dashboard)
+
+1. Open the page in your browser. You will see a login screen.
+2. Enter the API key (`supersecret` by default) and click **Sign In**.
+3. The dashboard displays:
+   - **Stats cards** — total, pending, and reached-out lead counts.
+   - **Filter tabs** — switch between All, Pending, and Reached Out.
+   - **Leads table** — click any row to open the detail modal.
+4. In the detail modal you can:
+   - View all lead information and resume metadata.
+   - Click **Download** to save the resume file.
+   - Click **Mark as Reached Out** to transition the lead state.
+5. Click **Sign Out** in the top-right corner to return to the login screen.
 
 ## Running Without Docker (development)
 

@@ -1,0 +1,384 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Alma{% endblock %}
+
+{% block body %}
+<div class="min-h-full flex flex-col" id="app">
+  <!-- Login screen -->
+  <div id="login-screen" class="flex-1 flex items-center justify-center px-6">
+    <div class="w-full max-w-sm">
+      <div class="text-center mb-8">
+        <div class="mx-auto w-12 h-12 bg-brand-600 rounded-xl flex items-center justify-center mb-4">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </div>
+        <h1 class="text-2xl font-bold text-gray-900">Internal Dashboard</h1>
+        <p class="text-sm text-gray-500 mt-1">Enter your API key to continue</p>
+      </div>
+      <form id="login-form" class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
+        <div>
+          <label for="api-key" class="block text-sm font-medium text-gray-700 mb-1">API Key</label>
+          <input type="password" id="api-key" required
+            class="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm shadow-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-200 outline-none transition"
+            placeholder="Enter API key" />
+        </div>
+        <p id="login-error" class="text-xs text-red-500 hidden">Invalid API key. Please try again.</p>
+        <button type="submit"
+          class="w-full rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 transition">
+          Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Dashboard (hidden until auth) -->
+  <div id="dashboard-screen" class="hidden flex-1 flex flex-col">
+    <!-- Top nav -->
+    <header class="bg-white border-b border-gray-200 sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center">
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+          </div>
+          <span class="text-lg font-semibold text-gray-900">Leads Dashboard</span>
+        </div>
+        <div class="flex items-center gap-4">
+          <a href="/" class="text-sm text-gray-500 hover:text-brand-600 transition-colors">&larr; Public Form</a>
+          <button id="logout-btn" class="text-sm text-gray-500 hover:text-red-600 transition-colors">Sign Out</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-6 py-8">
+      <!-- Stats -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <p class="text-sm text-gray-500 mb-1">Total Leads</p>
+          <p class="text-2xl font-bold text-gray-900" id="stat-total">-</p>
+        </div>
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <p class="text-sm text-gray-500 mb-1">Pending</p>
+          <p class="text-2xl font-bold text-yellow-600" id="stat-pending">-</p>
+        </div>
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <p class="text-sm text-gray-500 mb-1">Reached Out</p>
+          <p class="text-2xl font-bold text-green-600" id="stat-reached">-</p>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <button data-filter="" class="filter-btn px-3 py-1.5 rounded-lg text-sm font-medium bg-brand-600 text-white">All</button>
+          <button data-filter="PENDING" class="filter-btn px-3 py-1.5 rounded-lg text-sm font-medium bg-white text-gray-600 border border-gray-300 hover:bg-gray-50">Pending</button>
+          <button data-filter="REACHED_OUT" class="filter-btn px-3 py-1.5 rounded-lg text-sm font-medium bg-white text-gray-600 border border-gray-300 hover:bg-gray-50">Reached Out</button>
+        </div>
+        <button id="refresh-btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium bg-white text-gray-600 border border-gray-300 hover:bg-gray-50 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          Refresh
+        </button>
+      </div>
+
+      <!-- Table -->
+      <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Name</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Email</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">State</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Submitted</th>
+                <th class="px-6 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="leads-tbody" class="divide-y divide-gray-200">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+        <!-- Empty state -->
+        <div id="empty-state" class="hidden px-6 py-16 text-center">
+          <svg class="mx-auto h-12 w-12 text-gray-300 mb-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
+          <p class="text-sm text-gray-500">No leads found.</p>
+        </div>
+        <!-- Pagination -->
+        <div id="pagination" class="hidden border-t border-gray-200 px-6 py-3 flex items-center justify-between bg-gray-50">
+          <p class="text-sm text-gray-500">Showing <span id="page-range"></span> of <span id="page-total"></span></p>
+          <div class="flex gap-2">
+            <button id="prev-btn" class="px-3 py-1 rounded-lg text-sm bg-white border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">Previous</button>
+            <button id="next-btn" class="px-3 py-1 rounded-lg text-sm bg-white border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">Next</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Detail Modal -->
+  <div id="detail-modal" class="hidden fixed inset-0 z-50">
+    <div class="absolute inset-0 bg-gray-900/50 backdrop-blur-sm" id="modal-backdrop"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-6">
+      <div class="bg-white rounded-2xl shadow-xl border border-gray-200 w-full max-w-lg fade-in overflow-hidden">
+        <!-- Modal header -->
+        <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+          <h3 class="text-lg font-semibold text-gray-900">Lead Details</h3>
+          <button id="modal-close" class="text-gray-400 hover:text-gray-600 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <!-- Modal body -->
+        <div class="px-6 py-5 space-y-4" id="modal-body">
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <p class="text-xs text-gray-400 uppercase tracking-wider mb-0.5">First Name</p>
+              <p class="text-sm font-medium text-gray-900" id="m-first-name"></p>
+            </div>
+            <div>
+              <p class="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Last Name</p>
+              <p class="text-sm font-medium text-gray-900" id="m-last-name"></p>
+            </div>
+          </div>
+          <div>
+            <p class="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Email</p>
+            <p class="text-sm font-medium text-gray-900" id="m-email"></p>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <p class="text-xs text-gray-400 uppercase tracking-wider mb-0.5">State</p>
+              <span id="m-state" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium"></span>
+            </div>
+            <div>
+              <p class="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Submitted</p>
+              <p class="text-sm text-gray-700" id="m-created"></p>
+            </div>
+          </div>
+          <div id="m-reached-row" class="hidden">
+            <p class="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Reached Out At</p>
+            <p class="text-sm text-gray-700" id="m-reached"></p>
+          </div>
+          <!-- Resume section -->
+          <div class="bg-gray-50 rounded-lg border border-gray-200 p-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 bg-brand-100 rounded-lg flex items-center justify-center">
+                <svg class="w-5 h-5 text-brand-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+              </div>
+              <div>
+                <p class="text-sm font-medium text-gray-900" id="m-resume-name"></p>
+                <p class="text-xs text-gray-400" id="m-resume-size"></p>
+              </div>
+            </div>
+            <a id="m-resume-link" target="_blank"
+              class="px-3 py-1.5 rounded-lg text-sm font-medium bg-white border border-gray-300 text-gray-600 hover:bg-gray-50 transition">
+              Download
+            </a>
+          </div>
+        </div>
+        <!-- Modal footer -->
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end gap-3">
+          <button id="modal-cancel" class="px-4 py-2 rounded-lg text-sm font-medium bg-white border border-gray-300 text-gray-600 hover:bg-gray-50 transition">Close</button>
+          <button id="modal-reach-out" class="px-4 py-2 rounded-lg text-sm font-semibold bg-brand-600 text-white hover:bg-brand-700 transition disabled:opacity-50">
+            Mark as Reached Out
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let apiKey = '';
+  let currentFilter = '';
+  let currentOffset = 0;
+  const LIMIT = 20;
+  let currentLeadId = null;
+
+  // --- Auth ---
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const key = document.getElementById('api-key').value.trim();
+    if (!key) return;
+    // Validate key by making a test request
+    const resp = await fetch('/internal/leads?limit=1', { headers: { 'X-API-Key': key } });
+    if (resp.ok) {
+      apiKey = key;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('dashboard-screen').classList.remove('hidden');
+      document.getElementById('dashboard-screen').classList.add('flex');
+      loadLeads();
+    } else {
+      document.getElementById('login-error').classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('logout-btn').addEventListener('click', () => {
+    apiKey = '';
+    document.getElementById('dashboard-screen').classList.add('hidden');
+    document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('api-key').value = '';
+    document.getElementById('login-error').classList.add('hidden');
+  });
+
+  // --- Filter buttons ---
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => {
+        b.classList.remove('bg-brand-600', 'text-white');
+        b.classList.add('bg-white', 'text-gray-600', 'border', 'border-gray-300');
+      });
+      btn.classList.remove('bg-white', 'text-gray-600', 'border', 'border-gray-300');
+      btn.classList.add('bg-brand-600', 'text-white');
+      currentFilter = btn.dataset.filter;
+      currentOffset = 0;
+      loadLeads();
+    });
+  });
+
+  document.getElementById('refresh-btn').addEventListener('click', () => loadLeads());
+
+  // --- Load leads ---
+  async function loadLeads() {
+    let url = `/internal/leads?limit=${LIMIT}&offset=${currentOffset}`;
+    if (currentFilter) url += `&state=${currentFilter}`;
+    const resp = await fetch(url, { headers: { 'X-API-Key': apiKey } });
+    const data = await resp.json();
+
+    // Stats (always fetch unfiltered for stats)
+    const allResp = await fetch('/internal/leads?limit=1&offset=0', { headers: { 'X-API-Key': apiKey } });
+    const allData = await allResp.json();
+    const pendingResp = await fetch('/internal/leads?limit=1&offset=0&state=PENDING', { headers: { 'X-API-Key': apiKey } });
+    const pendingData = await pendingResp.json();
+    const reachedResp = await fetch('/internal/leads?limit=1&offset=0&state=REACHED_OUT', { headers: { 'X-API-Key': apiKey } });
+    const reachedData = await reachedResp.json();
+
+    document.getElementById('stat-total').textContent = allData.total;
+    document.getElementById('stat-pending').textContent = pendingData.total;
+    document.getElementById('stat-reached').textContent = reachedData.total;
+
+    const tbody = document.getElementById('leads-tbody');
+    const empty = document.getElementById('empty-state');
+    const pagination = document.getElementById('pagination');
+
+    if (data.items.length === 0) {
+      tbody.innerHTML = '';
+      empty.classList.remove('hidden');
+      pagination.classList.add('hidden');
+      return;
+    }
+
+    empty.classList.add('hidden');
+    tbody.innerHTML = data.items.map(lead => `
+      <tr class="hover:bg-gray-50 transition-colors cursor-pointer" onclick="openDetail('${lead.id}')">
+        <td class="px-6 py-4 whitespace-nowrap">
+          <p class="text-sm font-medium text-gray-900">${esc(lead.first_name)} ${esc(lead.last_name)}</p>
+        </td>
+        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${esc(lead.email)}</td>
+        <td class="px-6 py-4 whitespace-nowrap">
+          ${stateBadge(lead.state)}
+        </td>
+        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${fmtDate(lead.created_at)}</td>
+        <td class="px-6 py-4 whitespace-nowrap text-right">
+          <button class="text-sm text-brand-600 hover:text-brand-800 font-medium" onclick="event.stopPropagation(); openDetail('${lead.id}')">View</button>
+        </td>
+      </tr>
+    `).join('');
+
+    // Pagination
+    if (data.total > LIMIT) {
+      pagination.classList.remove('hidden');
+      const start = currentOffset + 1;
+      const end = Math.min(currentOffset + LIMIT, data.total);
+      document.getElementById('page-range').textContent = `${start}–${end}`;
+      document.getElementById('page-total').textContent = data.total;
+      document.getElementById('prev-btn').disabled = currentOffset === 0;
+      document.getElementById('next-btn').disabled = currentOffset + LIMIT >= data.total;
+    } else {
+      pagination.classList.add('hidden');
+    }
+  }
+
+  document.getElementById('prev-btn').addEventListener('click', () => { currentOffset = Math.max(0, currentOffset - LIMIT); loadLeads(); });
+  document.getElementById('next-btn').addEventListener('click', () => { currentOffset += LIMIT; loadLeads(); });
+
+  // --- Detail modal ---
+  async function openDetail(id) {
+    currentLeadId = id;
+    const resp = await fetch(`/internal/leads/${id}`, { headers: { 'X-API-Key': apiKey } });
+    const lead = await resp.json();
+
+    document.getElementById('m-first-name').textContent = lead.first_name;
+    document.getElementById('m-last-name').textContent = lead.last_name;
+    document.getElementById('m-email').textContent = lead.email;
+    document.getElementById('m-created').textContent = fmtDate(lead.created_at);
+
+    const stateEl = document.getElementById('m-state');
+    stateEl.innerHTML = stateBadge(lead.state);
+
+    if (lead.reached_out_at) {
+      document.getElementById('m-reached-row').classList.remove('hidden');
+      document.getElementById('m-reached').textContent = fmtDate(lead.reached_out_at);
+    } else {
+      document.getElementById('m-reached-row').classList.add('hidden');
+    }
+
+    document.getElementById('m-resume-name').textContent = lead.resume.filename;
+    document.getElementById('m-resume-size').textContent = lead.resume.size_bytes ? `${(lead.resume.size_bytes / 1024).toFixed(0)} KB` : '';
+    const resumeLink = document.getElementById('m-resume-link');
+    resumeLink.href = lead.resume.download_url + '?api_key_in_query=true';
+    resumeLink.onclick = (e) => { e.preventDefault(); downloadResume(id, lead.resume.filename); };
+
+    const reachBtn = document.getElementById('modal-reach-out');
+    if (lead.state === 'PENDING') {
+      reachBtn.classList.remove('hidden');
+      reachBtn.disabled = false;
+      reachBtn.textContent = 'Mark as Reached Out';
+    } else {
+      reachBtn.classList.add('hidden');
+    }
+
+    document.getElementById('detail-modal').classList.remove('hidden');
+  }
+
+  async function downloadResume(id, filename) {
+    const resp = await fetch(`/internal/leads/${id}/resume`, { headers: { 'X-API-Key': apiKey } });
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function closeModal() {
+    document.getElementById('detail-modal').classList.add('hidden');
+    currentLeadId = null;
+  }
+  document.getElementById('modal-close').addEventListener('click', closeModal);
+  document.getElementById('modal-cancel').addEventListener('click', closeModal);
+  document.getElementById('modal-backdrop').addEventListener('click', closeModal);
+
+  document.getElementById('modal-reach-out').addEventListener('click', async () => {
+    if (!currentLeadId) return;
+    const btn = document.getElementById('modal-reach-out');
+    btn.disabled = true;
+    btn.textContent = 'Updating…';
+    await fetch(`/internal/leads/${currentLeadId}`, {
+      method: 'PATCH',
+      headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'REACHED_OUT' }),
+    });
+    closeModal();
+    loadLeads();
+  });
+
+  // --- Helpers ---
+  function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  function fmtDate(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ', ' +
+           d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  }
+  function stateBadge(state) {
+    if (state === 'PENDING')
+      return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">Pending</span>';
+    return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">Reached Out</span>';
+  }
+</script>
+{% endblock %}

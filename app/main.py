@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.routers import internal, public
+from app.routers import internal, public, web
 
 
 app = FastAPI(
@@ -9,6 +9,7 @@ app = FastAPI(
     version="1.0.0",
 )
 
+app.include_router(web.router)
 app.include_router(public.router)
 app.include_router(internal.router)
 

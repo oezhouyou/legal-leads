@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Submit Your Information — Alma{% endblock %}
+
+{% block body %}
+<div class="min-h-full flex flex-col">
+  <!-- Header -->
+  <header class="bg-white border-b border-gray-200">
+    <div class="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 bg-brand-600 rounded-lg flex items-center justify-center">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+        </div>
+        <span class="text-xl font-semibold text-gray-900">Alma</span>
+      </div>
+      <a href="/dashboard" class="text-sm text-gray-500 hover:text-brand-600 transition-colors">Internal Portal &rarr;</a>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="flex-1 flex items-center justify-center px-6 py-12">
+    <div class="w-full max-w-lg">
+      <!-- Success state -->
+      <div id="success-card" class="hidden fade-in">
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-10 text-center">
+          <div class="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-6">
+            <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+          </div>
+          <h2 class="text-2xl font-semibold text-gray-900 mb-2">Thank You!</h2>
+          <p class="text-gray-600 mb-6">Your information has been submitted successfully. An attorney will review your case and reach out to you shortly.</p>
+          <p class="text-sm text-gray-400">A confirmation email has been sent to your inbox.</p>
+        </div>
+      </div>
+
+      <!-- Form -->
+      <div id="form-card">
+        <div class="text-center mb-8">
+          <h1 class="text-3xl font-bold text-gray-900 mb-2">Get a Free Consultation</h1>
+          <p class="text-gray-500">Fill in your details below and upload your resume. An attorney will review your case.</p>
+        </div>
+
+        <form id="lead-form" class="bg-white rounded-2xl shadow-sm border border-gray-200 p-8 space-y-5" novalidate>
+          <!-- First / Last name row -->
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label for="first_name" class="block text-sm font-medium text-gray-700 mb-1">First Name</label>
+              <input type="text" id="first_name" name="first_name" required
+                class="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm shadow-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-200 outline-none transition"
+                placeholder="Ada" />
+              <p class="mt-1 text-xs text-red-500 hidden" data-error="first_name">First name is required.</p>
+            </div>
+            <div>
+              <label for="last_name" class="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
+              <input type="text" id="last_name" name="last_name" required
+                class="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm shadow-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-200 outline-none transition"
+                placeholder="Lovelace" />
+              <p class="mt-1 text-xs text-red-500 hidden" data-error="last_name">Last name is required.</p>
+            </div>
+          </div>
+
+          <!-- Email -->
+          <div>
+            <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+            <input type="email" id="email" name="email" required
+              class="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm shadow-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-200 outline-none transition"
+              placeholder="ada@example.com" />
+            <p class="mt-1 text-xs text-red-500 hidden" data-error="email">Please enter a valid email address.</p>
+          </div>
+
+          <!-- Resume upload -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Resume / CV</label>
+            <div id="drop-zone"
+              class="relative border-2 border-dashed border-gray-300 rounded-lg px-6 py-8 text-center cursor-pointer hover:border-brand-400 hover:bg-brand-50/30 transition-colors">
+              <input type="file" id="resume" name="resume" accept=".pdf,.doc,.docx" required
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+              <div id="drop-placeholder">
+                <svg class="mx-auto h-10 w-10 text-gray-400 mb-3" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 20h16"/></svg>
+                <p class="text-sm text-gray-600"><span class="font-medium text-brand-600">Click to upload</span> or drag and drop</p>
+                <p class="mt-1 text-xs text-gray-400">PDF, DOC, or DOCX up to 10 MB</p>
+              </div>
+              <div id="drop-selected" class="hidden flex items-center justify-center gap-2 text-sm text-gray-700">
+                <svg class="w-5 h-5 text-green-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/></svg>
+                <span id="file-name"></span>
+                <span id="file-size" class="text-gray-400"></span>
+              </div>
+            </div>
+            <p class="mt-1 text-xs text-red-500 hidden" data-error="resume">Please upload your resume (PDF, DOC, or DOCX).</p>
+          </div>
+
+          <!-- Server error -->
+          <div id="server-error" class="hidden rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"></div>
+
+          <!-- Submit -->
+          <button type="submit" id="submit-btn"
+            class="w-full flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 transition disabled:opacity-60 disabled:cursor-not-allowed">
+            <span id="btn-text">Submit</span>
+            <span id="btn-spinner" class="spinner hidden"></span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-gray-200 bg-white">
+    <div class="max-w-4xl mx-auto px-6 py-4 text-center text-xs text-gray-400">
+      &copy; 2026 Alma. All rights reserved.
+    </div>
+  </footer>
+</div>
+
+<script>
+  const form = document.getElementById('lead-form');
+  const fileInput = document.getElementById('resume');
+  const dropZone = document.getElementById('drop-zone');
+  const placeholder = document.getElementById('drop-placeholder');
+  const selected = document.getElementById('drop-selected');
+
+  // File selection display
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length > 0) {
+      const file = fileInput.files[0];
+      document.getElementById('file-name').textContent = file.name;
+      document.getElementById('file-size').textContent = `(${(file.size / 1024).toFixed(0)} KB)`;
+      placeholder.classList.add('hidden');
+      selected.classList.remove('hidden');
+      selected.classList.add('flex');
+    }
+  });
+
+  // Drag & drop visual feedback
+  ['dragenter', 'dragover'].forEach(e => dropZone.addEventListener(e, () => dropZone.classList.add('border-brand-400', 'bg-brand-50/30')));
+  ['dragleave', 'drop'].forEach(e => dropZone.addEventListener(e, () => dropZone.classList.remove('border-brand-400', 'bg-brand-50/30')));
+
+  // Form submit
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    // Clear errors
+    document.querySelectorAll('[data-error]').forEach(el => el.classList.add('hidden'));
+    document.getElementById('server-error').classList.add('hidden');
+
+    // Client-side validation
+    let valid = true;
+    ['first_name', 'last_name'].forEach(field => {
+      if (!document.getElementById(field).value.trim()) {
+        document.querySelector(`[data-error="${field}"]`).classList.remove('hidden');
+        valid = false;
+      }
+    });
+    const emailVal = document.getElementById('email').value.trim();
+    if (!emailVal || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailVal)) {
+      document.querySelector('[data-error="email"]').classList.remove('hidden');
+      valid = false;
+    }
+    if (fileInput.files.length === 0) {
+      document.querySelector('[data-error="resume"]').classList.remove('hidden');
+      valid = false;
+    }
+    if (!valid) return;
+
+    // Disable button
+    const btn = document.getElementById('submit-btn');
+    const btnText = document.getElementById('btn-text');
+    const btnSpinner = document.getElementById('btn-spinner');
+    btn.disabled = true;
+    btnText.textContent = 'Submitting…';
+    btnSpinner.classList.remove('hidden');
+
+    const fd = new FormData(form);
+    try {
+      const resp = await fetch('/public/leads', { method: 'POST', body: fd });
+      if (!resp.ok) {
+        const err = await resp.json();
+        throw new Error(err.detail || 'Submission failed');
+      }
+      document.getElementById('form-card').classList.add('hidden');
+      document.getElementById('success-card').classList.remove('hidden');
+    } catch (err) {
+      document.getElementById('server-error').textContent = err.message;
+      document.getElementById('server-error').classList.remove('hidden');
+      btn.disabled = false;
+      btnText.textContent = 'Submit';
+      btnSpinner.classList.add('hidden');
+    }
+  });
+</script>
+{% endblock %}
