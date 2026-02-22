@@ -218,7 +218,7 @@ alma/
 ├── .env.example
 ├── .gitignore
 ├── design.md
-└── runbook.md
+└── README.md
 ```
 
 ## Design Decisions
