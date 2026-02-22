@@ -4,7 +4,10 @@
       "Bash(python -m venv:*)",
       "Bash(source .venv/Scripts/activate)",
       "Bash(pip install:*)",
-      "Bash(python -m pytest:*)"
+      "Bash(python -m pytest:*)",
+      "Bash(docker compose up:*)",
+      "Bash(curl:*)",
+      "Bash(python -m json.tool:*)"
     ]
   }
 }

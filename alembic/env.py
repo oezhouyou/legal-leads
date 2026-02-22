@@ -1,11 +1,16 @@
 import os
+import sys
 from logging.config import fileConfig
+from pathlib import Path
+
+# Ensure the project root is on sys.path so "app" is importable
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from alembic import context
 from sqlalchemy import create_engine
 
 from app.database import Base
-from app.models import Lead  # noqa: F401 — ensure models are registered
+from app.models.lead import Lead  # noqa: F401 — ensure models are registered
 
 config = context.config
 
