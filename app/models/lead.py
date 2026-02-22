@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Index, String, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -40,4 +40,7 @@ class Lead(Base):
         DateTime(timezone=True), nullable=True
     )
 
-    __table_args__ = (Index("ix_leads_email", "email"),)
+    __table_args__ = (
+        Index("ix_leads_email", "email"),
+        CheckConstraint("state IN ('PENDING', 'REACHED_OUT')", name="ck_leads_state"),
+    )

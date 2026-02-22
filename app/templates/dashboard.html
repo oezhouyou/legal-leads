@@ -322,7 +322,7 @@
     document.getElementById('m-resume-name').textContent = lead.resume.filename;
     document.getElementById('m-resume-size').textContent = lead.resume.size_bytes ? `${(lead.resume.size_bytes / 1024).toFixed(0)} KB` : '';
     const resumeLink = document.getElementById('m-resume-link');
-    resumeLink.href = lead.resume.download_url + '?api_key_in_query=true';
+    resumeLink.href = '#';
     resumeLink.onclick = (e) => { e.preventDefault(); downloadResume(id, lead.resume.filename); };
 
     const reachBtn = document.getElementById('modal-reach-out');

@@ -29,7 +29,13 @@ def upgrade() -> None:
         sa.Column("resume_filename", sa.String(255), nullable=False),
         sa.Column("resume_content_type", sa.String(100), nullable=True),
         sa.Column("resume_size_bytes", sa.BigInteger, nullable=True),
-        sa.Column("state", sa.String(20), nullable=False, server_default="PENDING"),
+        sa.Column(
+            "state",
+            sa.String(20),
+            sa.CheckConstraint("state IN ('PENDING', 'REACHED_OUT')", name="ck_leads_state"),
+            nullable=False,
+            server_default="PENDING",
+        ),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),

@@ -1,8 +1,11 @@
+import os
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
 
 from app.database import get_db
 from app.dependencies import verify_api_key
@@ -79,8 +82,17 @@ async def download_resume(
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     lead = await lead_service.get_lead(db, lead_id)
+
+    # Validate the stored path is within the configured storage directory
+    real_path = os.path.realpath(lead.resume_path)
+    storage_dir = os.path.realpath(settings.resume_storage_dir)
+    if not real_path.startswith(storage_dir + os.sep):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Resume file not found"
+        )
+
     return FileResponse(
-        path=lead.resume_path,
+        path=real_path,
         filename=lead.resume_filename,
         media_type=lead.resume_content_type or "application/octet-stream",
     )

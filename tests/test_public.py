@@ -1,6 +1,8 @@
 import pytest
 from httpx import AsyncClient
 
+from app.config import settings
+
 
 @pytest.mark.asyncio
 async def test_create_lead_success(client: AsyncClient, sample_pdf: str):
@@ -71,3 +73,28 @@ async def test_create_lead_empty_file(client: AsyncClient, tmp_path):
         )
     assert resp.status_code == 400
     assert resp.json()["detail"] == "Empty file"
+
+
+@pytest.mark.asyncio
+async def test_create_lead_file_too_large(client: AsyncClient, tmp_path):
+    oversized = tmp_path / "big.pdf"
+    oversized.write_bytes(b"x" * (settings.max_resume_bytes + 1))
+    with open(oversized, "rb") as f:
+        resp = await client.post(
+            "/public/leads",
+            data={
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@example.com",
+            },
+            files={"resume": ("big.pdf", f, "application/pdf")},
+        )
+    assert resp.status_code == 400
+    assert "File too large" in resp.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_healthz(client: AsyncClient):
+    resp = await client.get("/healthz")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}

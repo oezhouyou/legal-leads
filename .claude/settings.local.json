@@ -8,7 +8,10 @@
       "Bash(docker compose up:*)",
       "Bash(curl:*)",
       "Bash(python -m json.tool:*)",
-      "Bash(python:*)"
+      "Bash(python:*)",
+      "Bash(ls:*)",
+      "Bash(grep:*)",
+      "Bash(docker compose down:*)"
     ]
   }
 }
